@@ -12,7 +12,9 @@ route = {
   snapGeom:   [[lat,lng], ...]    sunucudan gelen yaya yolu geometrisi (yalnızca bellekte)
   snappedLen: metre | null        sunucunun verdiği toplam uzunluk
   legs:       [metre, ...]        bölüm bölüm uzunluklar
-  polyline, markers[]             Leaflet nesneleri
+  legGeoms:   [[[lat,lng],...]]   bölüm bölüm geometri (yalnızca bellekte)
+  pending, snapErr                yol isteği sürüyor / başarısız oldu
+  casing, polyline, markers[]     Leaflet nesneleri
 }
 ```
 
@@ -35,11 +37,16 @@ tıklama / sürükleme / geri al
                 renderPanel + renderRoutes
 ```
 
-`snapRoute` eşzamansız çalıştığı için her çağrıda bir `Symbol` belirteci üretir. Yanıt döndüğünde belirteç değişmişse sonuç atılır. Bu, hızlı ardışık marker eklemelerinde eski yanıtın yeni durumu ezmesini engeller.
+`snapRoute` eşzamansız çalıştığı için her çağrıda bir `Symbol` belirteci üretir. Yanıt döndüğünde belirteç değişmişse sonuç atılır. Bu, hızlı ardışık marker eklemelerinde eski yanıtın yeni durumu ezmesini engeller. Temizleme, silme ve "yola oturt"u kapatma da `cancelSnap` ile yoldaki isteği geçersiz kılar.
+
+## Geri alma
+
+`undoStack` her değişiklikten önceki durumu tutar: nokta ekleme, sürükleme ve temizlemede rotanın eski `pts` dizisi, rota silmede rotanın kendisi, rota eklemede kimliği. `undo()` bunları yapılış sırasının tersine uygular ve ilgili rotayı aktif yapar. Yığın yalnızca bellektedir (son 100 adım); yenilemeden sonra "Geri al" aktif rotanın son noktasını siler.
 
 ## Kalıcılık ve veri kaybı korumaları
 
 - Kayıt `localStorage` altında `ym_state_v1` anahtarıyla tutulur. Yazma 300 ms geciktirilir (sürüklerken her piksel için yazmamak için) ama `pagehide` ve `visibilitychange` olaylarında **hemen** yazılır. Aksi halde düzenlemeden hemen sonra sekmeyi kapatmak son değişikliği kaybettirirdi.
+- Haritanın konumu (`m`) ve aktif rota (`a`) da saklanır; sayfa kaldığı yerden açılır. Bu alanların olmadığı eski kayıtlarda harita aktif rotaya sığdırılır.
 - Paylaşım bağlantısı açıldığında rotalar kayıtlı olanların **yanına eklenir**, yerine geçmez. Noktaları aynı olan rota tekrar eklenmez. Bağlantıyı açan kişinin kendi rotalarının ezilmemesi bu kuralın amacıdır.
 - Uygulama zaten açıkken adres çubuğuna paylaşım linki yapıştırılırsa sayfa yenilenmez; `hashchange` dinleyicisi bunu yakalar.
 
@@ -49,7 +56,7 @@ Bağlantı `#s=` ardından base64 kodlu JSON taşır. Her rota için noktalar Go
 
 ## Harita katmanları
 
-`BASEMAPS` nesnesi her katmanı bir ya da birkaç Leaflet karo katmanı olarak tanımlar (Uydu, görüntü ve etiket olmak üzere iki katmandır). Yeni bir katman eklemek bu nesneye bir giriş eklemekten ibarettir. Esri karolarında `maxNativeZoom` gerçek karo derinliğine ayarlıdır (Açık/Koyu için 16); daha yakın zoom'da Leaflet karoyu büyütür, harita boş kalmaz. Seçilen katman kayıtla birlikte saklanır.
+`BASEMAPS` nesnesi her katmanı bir ya da birkaç Leaflet karo katmanı olarak tanımlar (Uydu, görüntü ve etiket olmak üzere iki katmandır). Yeni bir katman eklemek bu nesneye bir giriş eklemekten ibarettir. Detay, Açık ve Koyu aynı OSM karolarını kullanır; renkleri `app.css` içindeki `t-*` sınıfları CSS filtresiyle ayarlar. Esri'nin gri karoları zoom 16'da bittiği için yakında sokak adları bulanıklaşıyordu. Seçilen katman kayıtla birlikte saklanır.
 
 ## Önbellek sürümleme
 
@@ -57,7 +64,14 @@ GitHub Pages dosyaları yaklaşık 10 dakika önbelleğe aldırır. `index.html`
 
 ## Duyarlı davranış
 
-`fitPad()` panelin kapladığı alanı hesaba katarak harita sığdırma payını belirler: masaüstünde sol sütun, 480 px altında üstteki panelin yüksekliği. Bu hesap olmadan dar ekranda sığdırma "yer yok" sonucuna varır ve harita dünya ölçeğine uzaklaşır. Mobilde haritaya ilk dokunuş paneli katlar.
+`fitPad()` panelin kapladığı alanı hesaba katarak harita sığdırma payını belirler: masaüstünde sol sütun, 690 px altında üstteki arama kutusu ile alttaki panel. Eşik `isNarrow()` ve `app.css` içinde aynı olmalıdır. Bu hesap olmadan dar ekranda sığdırma "yer yok" sonucuna varır ve harita dünya ölçeğine uzaklaşır. Mobilde panel katlı açılır; haritaya dokunmak onu yeniden katlar.
+
+## Arayüz ilkeleri
+
+- **Tek renk rotanın rengidir.** Arayüzün kendi vurgu rengi yoktur; aktif rotanın rengi `--c` ile panele geçer. Palet beyaz rakamla ve açık/koyu altlıkta okunacak şekilde seçildi. 1.0.x renkleri `OLD_COLORS` ile yeni karşılığına çevrilir.
+- **Hat şeması.** `strip()` her rotayı en uzun rotaya oranlı bir çubuk, noktaları da üstünde bölüm uzunluklarına oranlı duraklar olarak çizer.
+- **Aktif olmayan rota tıklamayı almaz.** Aynı sokaktan geçen ikinci rotayı çizerken tıklama her zaman aktif rotaya nokta ekler.
+- **Açık menü önce kapanır.** Nokta menüsü, katman menüsü ya da arama sonucu açıkken haritaya tıklamak nokta eklemez.
 
 ## Üçüncü taraf servisler
 
@@ -65,7 +79,7 @@ GitHub Pages dosyaları yaklaşık 10 dakika önbelleğe aldırır. `index.html`
 |---|---|---|
 | OSM / Esri karoları (opsiyonel CARTO) | Harita | Atıf (attribution) zorunludur, görünür bırakılır. CARTO anahtar ister; `config.js` içinde `cartoKey` doluysa kullanılır, boşsa aynı katmanlar Esri'den gelir |
 | Nominatim | Arama | Otomatik tamamlama yasak: yalnızca Enter ile arar |
-| FOSSGIS Valhalla | Yola oturtma | `costing: pedestrian`. Hata olursa düz çizgiye düşer |
+| FOSSGIS Valhalla | Yola oturtma | `costing: pedestrian`. Hata olursa geçici olarak düz çizgiye düşer; tercih açık kalır, bağlantı gelince, sekmeye dönülünce ya da rota değişince yeniden denenir |
 
 ## Neden framework yok
 

@@ -2,6 +2,42 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/), sürümleme [SemVer](https://semver.org/lang/tr/) ilkelerine dayanır.
 
+## [1.1.0] - 2026-12-31
+
+### Eklendi
+- Araya nokta ekleme: çizginin üstündeki mesafe etiketini sürükle ya da tıkla
+- Tek nokta silme: noktaya tıklayınca açılan menüden
+- Bölüm uzunlukları haritada çizginin üstünde; panelde bir bölümün üstüne gelince haritada belirir
+- Hat şeması: rotalar düzleştirilip aynı ölçekte yan yana çizilir
+- Açık ve koyu tema (sistem ayarını izler), harita ölçeği, önizlemeli katman menüsü, telefonda paylaşım menüsü
+- Silme ve temizlemeden sonra bildirimde "Geri al"
+- Bütün denetimler klavyeyle kullanılabilir
+- Sayfa yeniden açılınca harita ve aktif rota kaldığı yerden başlar
+
+### Değişti
+- Telefonda panel altta durur ve katlı açılır; arama üsttedir
+- Aktif rota kalın ve numaralı, diğerleri ince çizilir ve tıklamayı engellemez
+- Açık ve Koyu katmanlar yakın zoom'da da keskin: Esri yerine OSM karoları; Detay'ın renkleri sakinleştirildi
+- Yeni rota renkleri; eski kayıt ve bağlantılar yeni karşılığıyla açılır
+- Sayılar Türkçe biçimde (1,75 km)
+
+### Düzeltildi
+- Çift tıklama iki nokta koyup haritayı yakınlaştırıyordu
+- Boş rota haritanın köşesinde küçük bir leke bırakıyordu
+- Yürüyüş yolu bulunamayan rotalarda (ör. 100 km'den uzun) "servise ulaşılamadı" deniyor ve istek boşuna yineleniyordu
+- "Moda" gibi bir mahalle arandığında yalnızca yakındaki dükkânlar listeleniyordu; adı yazılanla aynı olan yerler artık başta
+- Aramada aynı cadde, haritadaki her parçası için ayrı ayrı listeleniyordu
+- Kesirli ekran ölçeğinde karoların arasında ızgara çizgisi görünüyordu
+
+## [1.0.4] - 2026-12-31
+
+### Düzeltildi
+- "Yola oturt" hesaplanırken Temizle ya da Geri al'a basılırsa geç gelen yanıt silinen rotanın çizgisini ve mesafesini geri getiriyordu.
+- Geri al yalnızca son noktayı siliyordu. Artık temizleme, sürükleme, rota silme ve rota ekleme de sırayla geri alınır.
+- Arama ya da rota adı kutusundayken ⌘/Ctrl+Z rotadan nokta siliyordu.
+- Yol servisine bir kez ulaşılamayınca "yola oturt" kalıcı olarak kapanıyordu. Artık tercih açık kalır, o sırada düz çizgi gösterilir ve bağlantı gelince yeniden denenir.
+- Rota silip yenisini ekleyince aynı ad ve renk tekrar kullanılabiliyordu.
+
 ## [1.0.3] - 2026-10-29
 
 ### Değişti
