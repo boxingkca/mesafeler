@@ -13,7 +13,7 @@ Derleme adımı yoktur. Bkz. [README: Yerelde çalıştırma](../README.md#yerel
 3. Testi çalıştır, PR aç.
 
 ## Sürüm çıkarırken
-`index.html` içindeki sürüm etiketini (`v1.0.3`) ve `assets/` adreslerindeki `?v=1.0.3` değerini birlikte artır, `docs/CHANGELOG.md` içine not düş. Aksi halde ziyaretçilerin tarayıcısı eski kodu önbellekten çalıştırabilir.
+`index.html` içindeki sürüm etiketini (`1.1.0`) ve `assets/` adreslerindeki `?v=1.1.0` değerini birlikte artır, `docs/CHANGELOG.md` içine not düş. Aksi halde ziyaretçilerin tarayıcısı eski kodu önbellekten çalıştırabilir.
 
 ## Kurallar
 - **Gizli bilgi commit etme.** Özellikle `.p8` dosyalarını ve özel anahtarları. `config.js` herkese açıktır.
