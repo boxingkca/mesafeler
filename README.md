@@ -8,7 +8,7 @@ Haritaya marker koyarak **yürüdüğün gerçek mesafeyi** ölç, farklı sokak
 ![Kurulum yok](https://img.shields.io/badge/kurulum-yok-2dd4bf.svg)
 ![Bağımlılık](https://img.shields.io/badge/çalışma%20zamanı%20bağımlılığı-Leaflet-38bdf8.svg)
 
-<p align="center"><img src="docs/screenshot-panel.png" alt="Kontrol paneli: iki rota karşılaştırması, bölüm bölüm mesafe, süre tahmini" width="340"></p>
+<p align="center"><img src="docs/screenshot.jpg" alt="Haritada iki rota: aktif rota numaralı ve bölüm uzunlukları çizginin üstünde, solda aynı ölçekte hat şemaları" width="860"></p>
 
 > English: a small, installation-free web tool to measure walking distance by dropping markers on a map, compare alternative street-by-street routes, estimate walking time, export GPX and share routes with a link. Turkish UI, tuned for Istanbul/Türkiye. See [Running locally](#yerelde-çalıştırma).
 
@@ -24,17 +24,18 @@ Kısacası: **neyi nereden yürürsen ne kadar tutar, onu öğrenmek için.**
 
 ## Özellikler
 
-- **Sınırsız marker.** Haritaya tıkla, numaralı marker düşsün. Sürükleyerek düzelt, geri al, temizle.
-- **Bölüm bölüm döküm.** Her marker çifti arası mesafe ve yürüyen toplam (Σ).
-- **Rota karşılaştırma.** Birden fazla rota aç, en kısası işaretlenir, diğerlerinin farkı metre ve yüzde olarak yazılır.
+- **Sınırsız marker.** Haritaya tıkla, numaralı marker düşsün. Sürükleyerek düzelt, temizle; ekleme, sürükleme, temizleme ve rota silme geri alınabilir.
+- **Araya nokta ekle, tek nokta sil.** Çizginin üstündeki mesafe etiketini sürükle, araya nokta girsin. Bir noktaya tıkla, yalnız onu sil.
+- **Bölüm bölüm döküm.** Her bölümün uzunluğu haritada çizginin üstünde, panelde de toplamıyla birlikte yazar. Satıra tıklayınca harita o bölüme gider.
+- **Rota karşılaştırma.** Rotalar metro hattı gibi düzleştirilip aynı ölçekte çizilir; kısa olan bir bakışta görünür. Birden fazla rota aç, en kısası işaretlenir, diğerlerinin farkı metre ve yüzde olarak yazılır.
 - **Yola oturt.** İstersen noktaların arası gerçek yaya yoluna oturtulur (aşağıda açıklaması var).
 - **Süre tahmini.** Mesafe ÷ yürüme hızı. Hız 4 ile 6 km/sa arasında değiştirilebilir.
-- **Beş harita katmanı.** Detay (OSM), Renkli, Açık, Koyu ve Uydu. Siyah/gri tonlarda sokaklar zor seçiliyorsa Renkli ya da Detay'a geç. Renkli/Açık/Koyu varsayılan olarak anahtarsız Esri karolarından gelir; ücretsiz bir CARTO anahtarın varsa [aşağıda](#harita-katmanları-ve-carto-anahtarı) CARTO'ya geçirebilirsin.
+- **Beş harita katmanı.** Detay (OSM), Renkli, Açık, Koyu ve Uydu. Detay, Açık ve Koyu OSM karolarından, Renkli ve Uydu anahtarsız Esri karolarından gelir; ücretsiz bir CARTO anahtarın varsa [aşağıda](#harita-katmanları-ve-carto-anahtarı) CARTO'ya geçirebilirsin.
 - **Türkiye odaklı arama.** Mahalle, cadde ya da yer adı yaz, Enter'a bas (ya da çıkan "ara" satırına dokun), adaylardan birini seç.
 - **Otomatik kayıt.** Rotaların tarayıcında saklanır, sekmeyi kapatıp açınca yerinde durur.
 - **Bağlantıyla paylaş.** Rotalar URL'e gömülür. Linki açan kişinin kendi rotaları ezilmez, paylaşılanlar yanına eklenir.
 - **GPX dışa aktarma.** Telefona, Strava'ya ya da yedek olarak.
-- **Telefonda rahat.** Panel katlanır, haritaya dokununca kendiliğinden kapanır. Safari'de "Ana Ekrana Ekle" ile uygulama gibi açılır.
+- **Telefonda rahat.** Panel altta durur, yukarı kaydırınca açılır, haritaya dokununca kapanır. Açık ve koyu tema sistem ayarını izler. Safari'de "Ana Ekrana Ekle" ile uygulama gibi açılır.
 
 ## Kullanım
 
@@ -81,7 +82,7 @@ Harita, arama ve yol hesabı için dış servislere istek atılır; bu servisler
 
 ## Harita katmanları ve CARTO anahtarı
 
-Detay katmanı OpenStreetMap'in standart karolarıdır, anahtar istemez. Renkli, Açık ve Koyu katmanlar **varsayılan olarak Esri'nin anahtarsız karolarından** gelir. Uydu da Esri'dir.
+Detay katmanı OpenStreetMap'in standart karolarıdır, anahtar istemez. Açık ve Koyu da aynı karolardır, renkleri tarayıcıda ayarlanır; böylece sokak adları en yakın zoom'da bile keskin kalır. Renkli ve Uydu **Esri'nin anahtarsız karolarından** gelir.
 
 CARTO'nun güzel Voyager / Positron / Dark Matter stilleri ise artık ücretsiz bir API anahtarı ister; anahtarsız karolara "API KEY REQUIRED" filigranı basılır. İstersen:
 
@@ -122,7 +123,7 @@ mesafeler/
 │   ├── ARCHITECTURE.md         Kod yapısı ve tasarım kararları
 │   ├── APPLE-MAPS.md           Apple Maps (MapKit JS) kurulum rehberi
 │   ├── CHANGELOG.md            Sürüm notları
-│   └── screenshot-panel.png
+│   └── screenshot.jpg
 ├── tests/e2e.py                Uçtan uca tarayıcı testi
 ├── tools/generate-mapkit-token.mjs
 └── .github/                    CI, katkı rehberi, issue şablonları
@@ -141,7 +142,6 @@ python3 tests/e2e.py
 ## Yol haritası
 
 - [ ] Apple Maps (MapKit JS) katmanı: Apple'ın harita, yer arama ve işletme/toplu taşıma gösterimi. Hazırlık rehberi [docs/APPLE-MAPS.md](docs/APPLE-MAPS.md) içinde.
-- [ ] Rota çizgisini sürükleyerek araya nokta ekleme
 - [ ] Yükseklik profili (hangi rota daha yorucu)
 - [ ] GPX içe aktarma
 - [ ] Çevrimdışı kabuk (service worker)
@@ -152,4 +152,4 @@ Değişiklikler için [docs/CHANGELOG.md](docs/CHANGELOG.md), katkı için [.git
 
 Kod [MIT](LICENSE) lisanslıdır. © 2026 Kadir Can Arabacı.
 
-Harita verisi © [OpenStreetMap katkıcıları](https://www.openstreetmap.org/copyright) (ODbL). Renkli/Açık/Koyu ve Uydu karoları © Esri (CARTO anahtarı girilirse stiller © [CARTO](https://carto.com/attributions)). Uydu görüntüsü Esri, Maxar, Earthstar Geographics. Harita motoru [Leaflet](https://leafletjs.com) (BSD-2-Clause). Yaya yönlendirmesi [FOSSGIS](https://fossgis.de) Valhalla sunucusu, arama [Nominatim](https://nominatim.org).
+Harita verisi © [OpenStreetMap katkıcıları](https://www.openstreetmap.org/copyright) (ODbL). Renkli ve Uydu karoları © Esri (CARTO anahtarı girilirse stiller © [CARTO](https://carto.com/attributions)). Uydu görüntüsü Esri, Maxar, Earthstar Geographics. Harita motoru [Leaflet](https://leafletjs.com) (BSD-2-Clause). Yaya yönlendirmesi [FOSSGIS](https://fossgis.de) Valhalla sunucusu, arama [Nominatim](https://nominatim.org).

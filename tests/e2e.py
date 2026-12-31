@@ -88,8 +88,20 @@ def capture_share_hash(pg):
     return "#" + pg.evaluate("window.__u").split("#", 1)[1]
 
 
+def appears(pg, sel, text):
+    try:
+        pg.wait_for_function("([s,t])=>document.querySelector(s).textContent.includes(t)", arg=[sel, text], timeout=3000)
+        return True
+    except Exception:
+        return False
+
+
+def is_on(pg, sel):
+    return pg.evaluate("s=>document.querySelector(s).classList.contains('on')", sel)
+
+
 def total_km(pg):
-    v = float(pg.inner_text("#distVal"))
+    v = float(pg.inner_text("#distVal").replace(",", "."))
     return v * (1000 if pg.inner_text("#distUnit") == "km" else 1)
 
 
@@ -102,7 +114,7 @@ with sync_playwright() as p:
     pg = open_app(ctx)
     click_map(pg, [(600, 300), (760, 340), (840, 460), (980, 420)])
     check("4 marker eklendi", pg.locator(".numico").count() == 4)
-    check("3 bölüm satırı listelendi", pg.locator(".seg").count() == 3)
+    check("3 bölüm satırı listelendi", pg.locator("button.seg").count() == 3)
     r1 = total_km(pg)
     check("toplam mesafe pozitif", r1 > 0, f"({r1})")
     check("süre tahmini yazıldı", "dk" in pg.inner_text("#durVal"))
@@ -150,19 +162,189 @@ with sync_playwright() as p:
     pg.click("#snap")
     pg.wait_for_function("document.querySelector('#ptCount').textContent.includes('yola oturtuldu')", timeout=5000)
     check("sunucuya tüm noktalar gönderildi", snap_calls and snap_calls[-1] == 4, str(snap_calls))
-    check("toplam sunucunun verdiği uzunluğa eşit (1.50 km)", pg.inner_text("#distVal") == "1.50", pg.inner_text("#distVal"))
+    check("toplam sunucunun verdiği uzunluğa eşit (1,50 km)", pg.inner_text("#distVal") == "1,50", pg.inner_text("#distVal"))
 
     # sunucu hatasında düz çizgiye düşmeli
     ctx.unroute("**/valhalla1.openstreetmap.de/**")
     ctx.route("**/valhalla1.openstreetmap.de/**", lambda r: r.abort())
     click_map(pg, [(1000, 380)])
-    try:
-        pg.wait_for_function("!document.querySelector('#snap').classList.contains('on')", timeout=5000)
-        snap_off = True
-    except Exception:
-        snap_off = False
-    check("sunucu hatasında yola oturt kapanır", snap_off)
+    check("sunucu hatasında düz çizgiye düşülür ve bu yazılır", appears(pg, "#ptCount", "oturtulamadı"))
+    check("sunucu hatası yola oturt tercihini kapatmaz", is_on(pg, "#snap"))
     check("hata sonrası mesafe yine hesaplanır", total_km(pg) > 0)
+
+    # bağlantı gelince kullanıcı bir şey yapmadan yeniden denenir
+    ctx.unroute("**/valhalla1.openstreetmap.de/**")
+    ctx.route("**/valhalla1.openstreetmap.de/**", valhalla_ok)
+    pg.evaluate("dispatchEvent(new Event('online'))")
+    check("bağlantı gelince yola oturtma kendiliğinden yenilenir", appears(pg, "#ptCount", "yola oturtuldu"))
+
+    # servis yanıt veriyor ama yol yok (400): bağlantı hatası gibi anlatılmaz, boşuna yeniden denenmez
+    noway = new_context(browser, viewport={"width": 1280, "height": 800})
+    refused = []
+
+    def valhalla_400(route):
+        refused.append(1)
+        route.fulfill(status=400, content_type="application/json", headers={"access-control-allow-origin": "*"},
+                      body='{"error_code":154,"status_code":400}')
+
+    noway.route("**/valhalla1.openstreetmap.de/**", valhalla_400)
+    np = open_app(noway)
+    click_map(np, [(600, 300), (760, 340)])
+    np.click("#snap")
+    check("yol bulunamazsa nedeni doğru yazılır", appears(np, "#ptCount", "Yürüyüş yolu yok"), np.inner_text("#ptCount"))
+    np.evaluate("dispatchEvent(new Event('online'))")
+    np.wait_for_timeout(300)
+    check("yol yoksa aynı istek yinelenmez", len(refused) == 1, str(len(refused)))
+    noway.close()
+
+    # yanıt yoldayken rota değişirse geç gelen yanıt silinen rotayı geri getirmemeli
+    late = new_context(browser, viewport={"width": 1280, "height": 800})
+    held = []
+    late.route("**/valhalla1.openstreetmap.de/**", lambda r: held.append(r))
+    for btn, left in (("#clearBtn", 0), ("#undoBtn", 1)):
+        lp = open_app(late)
+        lp.evaluate("localStorage.clear(); routes.slice().forEach(r=>delRoute(r.id))")
+        click_map(lp, [(600, 300), (760, 340)])
+        held.clear()
+        lp.click("#snap")
+        for _ in range(50):
+            if held:
+                break
+            lp.wait_for_timeout(50)
+        lp.click(btn)
+        valhalla_ok(held[0])
+        lp.wait_for_timeout(300)
+        check(f"geç gelen yol yanıtı yok sayılır ({btn}, {left} nokta)",
+              lp.locator(".numico").count() == left and total_km(lp) == 0, lp.inner_text("#distVal"))
+        lp.close()
+
+    # -------------------------------------------------------------- geri al
+    print("Geri al")
+    uctx = new_context(browser, viewport={"width": 1280, "height": 800})
+    up = open_app(uctx)
+    pts_js = "JSON.stringify(routes.map(r=>[r.name,r.color,r.pts]))"
+    click_map(up, [(600, 300), (760, 340), (840, 460)])
+    before = up.evaluate(pts_js)
+    up.click("#clearBtn")
+    check("temizle noktaları siler", up.locator(".numico").count() == 0)
+    if up.is_enabled("#undoBtn"):
+        up.click("#undoBtn")
+    check("temizle geri alınır", up.evaluate(pts_js) == before)
+
+    box = up.locator(".numico").nth(1).bounding_box()
+    up.mouse.move(box["x"] + 11, box["y"] + 11)
+    up.mouse.down()
+    up.mouse.move(box["x"] + 80, box["y"] + 90, steps=6)
+    up.mouse.up()
+    moved = up.evaluate(pts_js) != before
+    up.click("#undoBtn")
+    check("sürükleme geri alınır", moved and up.evaluate(pts_js) == before)
+
+    up.click("#addRoute")
+    click_map(up, [(600, 500), (700, 520)])
+    both = up.evaluate(pts_js)
+    up.locator(".rrow .rx").first.click()
+    check("rota silinir", up.locator(".rrow").count() == 1)
+    up.click("#undoBtn")
+    check("rota silme geri alınır (yeri, adı, rengi aynı)", up.evaluate(pts_js) == both)
+    for _ in range(3):
+        up.click("#undoBtn")
+    check("eklenen rota da sırayla geri alınır", up.evaluate(pts_js) == before)
+
+    up.locator(".rrow .rx").first.click()
+    up.click("#undoBtn") if up.is_enabled("#undoBtn") else None
+    check("tek rota silinip geri alınınca boş rota kalmaz", up.evaluate(pts_js) == before)
+
+    up.goto(BASE)
+    up.wait_for_selector(".leaflet-container")
+    up.click("#undoBtn")
+    check("yenilemeden sonra geri al son noktayı siler", up.locator(".numico").count() == 2)
+
+    up.fill("#q", "Moda")
+    up.press("#q", "ControlOrMeta+z")
+    check("arama kutusunda geri al rotaya dokunmaz", up.locator(".numico").count() == 2)
+    up.press("#q", "Escape")
+    up.evaluate("document.activeElement.blur()")
+    up.keyboard.press("ControlOrMeta+z")
+    check("kutu dışında kısayol noktayı siler", up.locator(".numico").count() == 1)
+
+    up.click("#addRoute")
+    up.click("#addRoute")
+    up.locator(".rrow .rx").nth(1).click()
+    up.click("#addRoute")
+    nc = json.loads(up.evaluate("JSON.stringify(routes.map(r=>[r.name,r.color]))"))
+    check("sil + yeni sonrası ad ve renk tekrarlanmaz",
+          len({n for n, _ in nc}) == 3 and len({c for _, c in nc}) == 3, str(nc))
+
+    # ------------------------------------------------- harita üstünde düzenleme
+    print("Harita üstünde düzenleme")
+    ectx = new_context(browser, viewport={"width": 1280, "height": 800})
+    ep = open_app(ectx)
+    count = "active().pts.length"
+    click_map(ep, [(600, 300), (900, 300), (900, 600)])
+    labels = ep.locator(".leg").all_inner_texts()
+    segs = ep.locator("button.seg .d").all_inner_texts()
+    check("bölüm uzunlukları çizginin üstünde yazar", labels == segs and len(labels) == 2, f"{labels} {segs}")
+
+    def drag(pg_, loc, dx, dy):
+        b_ = loc.bounding_box()
+        x, y = b_["x"] + b_["width"] / 2, b_["y"] + b_["height"] / 2
+        pg_.mouse.move(x, y)
+        pg_.mouse.down()
+        pg_.mouse.move(x + dx, y + dy, steps=6)
+        pg_.mouse.up()
+
+    ends = ep.evaluate("JSON.stringify([active().pts[0],active().pts[1],active().pts[2]])")
+    drag(ep, ep.locator(".leg").first, 0, -100)
+    check("etiketi sürüklemek araya nokta ekler", ep.evaluate(count) == 4 and
+          ep.evaluate("JSON.stringify([active().pts[0],active().pts[2],active().pts[3]])") == ends)
+    ep.click("#undoBtn")
+    check("araya ekleme geri alınır", ep.evaluate("JSON.stringify(active().pts)") == ends)
+    ep.locator(".leg").first.click()
+    check("etikete tıklamak ortaya nokta ekler", ep.evaluate(count) == 4)
+    ep.locator(".numico").nth(1).click()
+    ep.get_by_role("button", name="Noktayı sil").last.click()
+    check("noktaya tıklayıp yalnız o nokta silinir", ep.evaluate("JSON.stringify(active().pts)") == ends)
+    ep.locator(".numico").nth(0).click()
+    ep.get_by_role("button", name="Sonrasına nokta ekle").last.click()
+    check("nokta menüsünden sonrasına nokta eklenir", ep.evaluate(count) == 4)
+    ep.click("#undoBtn")
+
+    ep.wait_for_timeout(400)
+    ep.locator(".numico").nth(0).click()
+    click_map(ep, [(700, 650)])
+    check("nokta menüsü açıkken haritaya tıklamak nokta eklemez", ep.evaluate(count) == 3)
+    ep.click("#layerBtn")
+    click_map(ep, [(700, 650)])
+    check("katman menüsü açıkken haritaya tıklamak nokta eklemez", ep.evaluate(count) == 3 and not ep.is_visible("#layers"))
+    z0 = ep.evaluate("map.getZoom()")
+    ep.mouse.dblclick(700, 650)
+    ep.wait_for_timeout(300)
+    check("çift tıklama tek nokta ekler, haritayı oynatmaz", ep.evaluate(count) == 4 and ep.evaluate("map.getZoom()") == z0
+          and ep.locator(".pop").count() == 0)
+
+    ep.click("#addRoute")
+    click_map(ep, [(600, 300), (750, 300)])  # ilki öbür rotanın 1. noktasının tam üstünde
+    check("başka rotanın noktası tıklamayı engellemez", ep.evaluate(count) == 2)
+    ratio = ep.evaluate("routeTotal(routes[1])/routeTotal(routes[0])")
+    w = ep.locator(".bar").evaluate_all("els=>els.map(e=>e.getBoundingClientRect().width)")
+    check("hat şemaları aynı ölçekte çizilir", abs(w[1] / w[0] - ratio) < 0.01, f"{w} {ratio}")
+
+    ep.focus(".rgo")
+    ep.keyboard.press("Enter")
+    check("rota klavyeyle seçilir, odak kaybolmaz", ep.inner_text("#actName") == "Rota 1" and
+          ep.evaluate("document.activeElement.className") == "rgo")
+    ep.route("**/valhalla1.openstreetmap.de/**", valhalla_ok)
+    ep.focus("#snap")
+    ep.keyboard.press("Space")
+    check("yola oturt klavyeyle açılır", ep.get_attribute("#snap", "aria-checked") == "true")
+
+    octx = new_context(browser, viewport={"width": 1280, "height": 800})
+    octx.add_init_script("""localStorage.setItem('ym_state_v1',JSON.stringify({v:1,pace:5,base:'detay',
+        r:[{n:'Eski',c:'#ffb020',s:false,p:[{lat:41,lng:29},{lat:41.001,lng:29.001}]}]}))""")
+    op = open_app(octx)
+    check("1.0.x kaydı açılır, rengi yeni palete taşınır",
+          op.evaluate("[routes[0].name,routes[0].pts.length,routes[0].color].join()") == "Eski,2,#d81e2c")
 
     # ------------------------------------------------------------------ arama
     print("Arama")
@@ -174,9 +356,15 @@ with sync_playwright() as p:
             status=200, content_type="application/json",
             headers={"access-control-allow-origin": "*"},
             body=json.dumps([{
+                "name": "Moda Giyim", "display_name": "Moda Giyim, Eminönü, İstanbul, Türkiye",
+                "lat": "41.01", "lon": "28.97",
+            }] + [{
                 "name": "Moda", "display_name": "Moda, Kadıköy, İstanbul, Türkiye",
                 "lat": "40.9784", "lon": "29.0252",
                 "boundingbox": ["40.972", "40.985", "29.018", "29.032"],
+            }] * 3 + [{
+                "name": "Moda", "display_name": "Moda, Merkez, Bolu, Türkiye",
+                "lat": "40.73", "lon": "31.6",
             }]),
         )
 
@@ -188,7 +376,9 @@ with sync_playwright() as p:
     pg.wait_for_selector(".res:not(.msg)", timeout=5000)
     check("Enter ile arama yapıldı", len(nominatim) == 1)
     check("Türkiye ile sınırlandırıldı", "countrycodes=tr" in nominatim[0])
-    pg.click(".res:not(.msg)")
+    check("aynı caddenin parçaları tek satırda toplanır", pg.locator(".res").count() == 3, str(pg.locator(".res").count()))
+    check("adı birebir uyan yer dükkândan önce gelir", "Kadıköy" in pg.locator(".res").first.inner_text(), pg.locator(".res").first.inner_text())
+    pg.click(".res:not(.msg) >> nth=0")
     pg.wait_for_timeout(500)
     lat = pg.evaluate("map.getCenter().lat")
     check("sonuç seçilince harita oraya gider", abs(lat - 40.978) < 0.05, str(lat))
@@ -201,6 +391,29 @@ with sync_playwright() as p:
     pg2.goto(BASE)  # 300 ms yazma gecikmesini beklemeden hemen yenile
     pg2.wait_for_selector(".leaflet-container")
     check("hızlı yenilemede son düzenleme kaybolmaz", pg2.locator(".numico").count() == 3)
+    pg2.click("#addRoute")
+    pg2.evaluate("map.setView([39.92,32.85],13,{animate:false})")
+    pg2.goto(BASE)
+    pg2.wait_for_selector(".leaflet-container")
+    view = pg2.evaluate("[map.getCenter().lat, map.getCenter().lng, map.getZoom()]")
+    check("harita kaldığı yerden açılır", abs(view[0] - 39.92) < 0.01 and abs(view[1] - 32.85) < 0.01 and view[2] == 13, str(view))
+    check("aktif rota yenilemeden sonra da aktif", pg2.inner_text("#actName") == "Rota 2", pg2.inner_text("#actName"))
+    pg2.locator(".rrow.active .rx").click()  # sonraki adımlar tek rotayla sürer
+    pg2.locator(".rrow .rgo").first.click(position={"x": 120, "y": 45})
+    old_ctx = new_context(browser, viewport={"width": 1280, "height": 800})
+    old_ctx.add_init_script("localStorage.setItem('ym_state_v1',JSON.stringify({v:1,pace:5,r:[{n:'Ankara',c:'#ffb020',s:false,p:[{lat:39.92,lng:32.85},{lat:39.93,lng:32.86}]}]}))")
+    op = open_app(old_ctx)
+    op.wait_for_timeout(400)
+    check("görünümü saklamayan eski kayıtta harita rotaya gider", op.evaluate("map.getBounds().contains([39.925,32.855])"))
+    # uzun sürede süre yazısı "Geri al" düğmesinin altında kalmamalı
+    for w in (1280, 375):
+        op.set_viewport_size({"width": w, "height": 800})
+        op.evaluate("routes[0].pts=[{lat:39.92,lng:32.85},{lat:41.2,lng:33.1}]; renderAll()")
+        d, u = op.locator("#durVal").bounding_box(), op.locator("#undoBtn").bounding_box()
+        apart = d["x"] + d["width"] <= u["x"] or d["y"] + d["height"] <= u["y"] or d["y"] >= u["y"] + u["height"]
+        check(f"uzun süre yazısı düğmeyle çakışmaz ({w} px)", apart, f"{d} {u}")
+    old_ctx.close()
+    pg2.click("#layerBtn")
     pg2.click(".pill[data-k=uydu]")
     pg2.goto(BASE)
     pg2.wait_for_selector(".leaflet-container")
@@ -238,9 +451,13 @@ with sync_playwright() as p:
     mob.wait_for_timeout(500)
     zoom = mob.evaluate("map.getZoom()")
     check("dar ekranda sığdırma dünya ölçeğine kaçmaz", zoom >= 11, f"zoom={zoom}")
+    collapsed = "document.querySelector('#panel').classList.contains('collapsed')"
+    check("telefonda harita önce gelir, panel katlı açılır", mob.evaluate(collapsed) and mob.is_visible("#distVal") and mob.is_visible("#undoBtn"))
+    mob.tap("#collapseBtn")
+    check("tutamağa dokununca panel açılır", not mob.evaluate(collapsed) and mob.is_visible("#shareBtn"))
     ph = mob.evaluate("document.querySelector('#panel').offsetHeight")
     check("panel ekranın %60'ından fazlasını kaplamaz", ph <= 844 * 0.6, f"{ph}px")
-    mob.touchscreen.tap(195, 700)
+    mob.touchscreen.tap(120, 220)
     mob.wait_for_timeout(300)
     check("haritaya dokununca panel katlanır", mob.evaluate("document.querySelector('#panel').classList.contains('collapsed')"))
 
@@ -259,6 +476,7 @@ with sync_playwright() as p:
         pgx.goto(BASE)
         pgx.wait_for_selector(".leaflet-container")
         for k in ("renkli", "acik", "koyu", "uydu", "detay"):
+            pgx.click("#layerBtn")
             pgx.click(".pill[data-k=%s]" % k)
             pgx.wait_for_timeout(250)
         return urls
@@ -266,10 +484,9 @@ with sync_playwright() as p:
     nokey = tile_urls_for(None)
     check("anahtar yokken CARTO'ya hiç istek gitmez (filigran çıkmaz)",
           not any("cartocdn.com" in u for u in nokey))
-    check("anahtar yokken Renkli/Açık/Koyu Esri'den gelir",
-          sum("arcgisonline.com" in u and "World_Street_Map" in u for u in nokey) > 0
-          and sum("World_Light_Gray_Base" in u for u in nokey) > 0
-          and sum("World_Dark_Gray_Base" in u for u in nokey) > 0)
+    check("anahtar yokken Renkli Esri'den, Açık ve Koyu keskin OSM karolarından gelir",
+          any("World_Street_Map" in u for u in nokey) and not any("Gray_Base" in u for u in nokey)
+          and any("tile.openstreetmap.org" in u for u in nokey))
 
     withkey = tile_urls_for("TESTKEY123")
     carto = [u for u in withkey if "cartocdn.com" in u]
@@ -281,7 +498,7 @@ with sync_playwright() as p:
     print("Önbellek")
     vctx = new_context(browser, viewport={"width": 1280, "height": 800})
     vpg = open_app(vctx)
-    tag = vpg.inner_text(".head .tag").strip().lstrip("v")
+    tag = vpg.text_content("#version").strip()
     srcs = vpg.evaluate(
         "[...document.querySelectorAll('script[src],link[rel=stylesheet]')].map(e=>e.src||e.href)"
         ".filter(u=>u.includes('/assets/'))")
@@ -302,6 +519,7 @@ with sync_playwright() as p:
                                         "boundingbox": ["40.9711", "40.9911", "29.0154", "29.0354"]}]))
     sctx.route("**/nominatim.openstreetmap.org/**", nom)
     sp = open_app(sctx)
+    sp.click("#collapseBtn")
     sp.fill("#q", "Moda Kadıköy")
     sp.wait_for_selector(".res.hint", timeout=3000)
     check("yazarken ipucu satırı çıkar", "ara" in sp.inner_text(".res.hint"))
@@ -349,8 +567,8 @@ with sync_playwright() as p:
     check("zararlı paylaşım linki kod çalıştıramaz", xp.evaluate("window.__pwned") is None, str(xp.evaluate("window.__pwned")))
     nm = xp.locator(".rrow input").evaluate_all("els=>els.map(e=>e.value)")
     check("zararlı ad düz metin olarak gösterilir", any("<img" in n for n in nm), str(nm))
-    col = xp.evaluate("document.querySelector('.rrow .dot').style.background")
-    check("geçersiz renk paletteki güvenli bir renge düşer", "img" not in col and col != "", col)
+    col = xp.evaluate("document.querySelector('.rrow').style.getPropertyValue('--c')")
+    check("geçersiz renk paletteki güvenli bir renge düşer", col.startswith("#") and len(col) == 7, col)
 
     xctx2 = new_context(browser, viewport={"width": 1280, "height": 800})
     xctx2.route("**/nominatim.openstreetmap.org/**", lambda r: r.fulfill(
@@ -364,7 +582,7 @@ with sync_playwright() as p:
 
     # --------------------------------------------------------- hata yok mu
     print("Genel")
-    allerr = pg.errors + pg2.errors + src.errors + fresh.errors + mob.errors
+    allerr = pg.errors + ep.errors + op.errors + up.errors + pg2.errors + src.errors + fresh.errors + mob.errors
     check("hiç JavaScript hatası yok", not allerr, str(allerr[:3]))
 
     # Dosya taşımalarında bir yolu kaçırmak siteyi sessizce bozar; yerel isteklerin hiçbiri 404 vermemeli

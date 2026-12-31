@@ -2,15 +2,16 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Mesafeler: Yürüyüş Mesafesi Ölçer</title>
-<meta name="description" content="Haritaya marker koyarak yürüdüğün gerçek mesafeyi ölç, farklı sokak rotalarını yan yana karşılaştır. Kurulum yok, hesap yok." />
-<meta name="theme-color" content="#0f1319" />
-<meta name="color-scheme" content="dark" />
+<meta name="description" content="Haritaya nokta koyarak yürüdüğün gerçek mesafeyi ölç, farklı sokak rotalarını yan yana karşılaştır. Kurulum yok, hesap yok." />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1b242d" media="(prefers-color-scheme: dark)" />
+<meta name="color-scheme" content="light dark" />
 
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Mesafeler: Yürüyüş Mesafesi Ölçer" />
-<meta property="og:description" content="Marker koy, yürüdüğün mesafeyi gör, rotaları karşılaştır." />
+<meta property="og:description" content="Nokta koy, yürüdüğün mesafeyi gör, rotaları karşılaştır." />
 <meta property="og:locale" content="tr_TR" />
 <meta property="og:image" content="assets/icons/icon-512.png" />
 
@@ -19,85 +20,93 @@
 <link rel="manifest" href="assets/manifest.webmanifest" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="Mesafeler" />
 
-<link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css?v=1.0.3" />
-<link rel="stylesheet" href="assets/css/app.css?v=1.0.3" />
+<link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css?v=1.1.0" />
+<link rel="stylesheet" href="assets/css/app.css?v=1.1.0" />
 </head>
 <body>
-<div id="map"></div>
+<h1 class="vh">Mesafeler: yürüyüş mesafesi ölçer</h1>
 
-<div id="panel">
-  <div class="head">
-    <h1>Yürüyüş Mesafesi</h1>
-    <span class="tag mono">v1.0.3</span>
-    <span class="headdist mono" id="headDist">0 m</span>
-    <button class="collapse" id="collapseBtn" title="Paneli küçült/aç">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 15l6-6 6 6"/></svg>
-    </button>
+<div id="side">
+  <div class="search qwrap" role="search">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    <input id="q" type="text" enterkeyhint="search" placeholder="Mahalle, cadde ya da yer ara" aria-label="Yer ara" autocomplete="off" />
+    <div class="results" id="results"></div>
   </div>
 
-  <div class="search">
-    <div class="qwrap">
-      <input id="q" type="text" placeholder="Mahalle, cadde, yer ara ve Enter'a bas" autocomplete="off" />
-      <div class="results" id="results"></div>
-    </div>
-    <button class="icobtn" id="locBtn" title="Konumum">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-    </button>
-  </div>
-
-  <div class="layers" id="layers"></div>
-
-  <div class="body">
-    <div class="total">
-      <div class="snapwrap"><span>yola oturt</span><div class="sw" id="snap" title="Marker'ları gerçek yürüyüş yollarına oturtur"></div></div>
-      <div class="lbl rname"><span class="dot" id="actDot"></span><span id="actName">Rota 1</span></div>
-      <div class="big mono"><span id="distVal">0</span><small id="distUnit">m</small></div>
-      <div class="dur"><span id="durVal">~0 dk</span> · <span class="pace" id="paceBtn">5.0</span> km/h</div>
-      <div class="sub" id="ptCount">Haritaya tıklayarak başla</div>
-    </div>
-
-    <div class="seglist">
-      <div class="seghd"><span>Ara mesafeler</span><span class="mono" id="segTotal"></span></div>
-      <div class="segs" id="segs"><div class="empty">Ardışık marker'lar arası mesafe ve toplam burada listelenir.</div></div>
-    </div>
-
-    <div class="ctrls">
-      <button class="btn" id="undoBtn" disabled>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/></svg>Geri al
+  <section id="panel" aria-label="Rota ölçümü">
+    <div class="hero" id="hero">
+      <button class="grab" id="collapseBtn" aria-expanded="true" aria-controls="body" aria-label="Ayrıntıları göster ya da gizle">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
       </button>
-      <button class="btn danger" id="clearBtn" disabled>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Temizle
-      </button>
+      <div class="measure">
+        <div class="act"><span class="dot"></span><span id="actName">Rota 1</span></div>
+        <div class="big"><span><span id="distVal">0</span> <small id="distUnit">m</small></span> <span class="dur" id="durVal">0 dk</span></div>
+        <div class="sub" id="ptCount" role="status"></div>
+      </div>
+      <div class="edit">
+        <button class="btn" id="undoBtn" disabled title="Geri al (⌘/Ctrl+Z)">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Geri al
+        </button>
+      </div>
     </div>
 
-    <div class="ctrls last">
-      <button class="btn" id="shareBtn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>Bağlantı
-      </button>
-      <button class="btn" id="gpxBtn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M8 11l4 4 4-4M4 19h16"/></svg>GPX
-      </button>
-    </div>
+    <div class="body" id="body">
+      <div class="opts">
+        <button class="snap" id="snap" role="switch" aria-checked="false">
+          <span>Yürüyüş yoluna oturt</span><i class="sw"></i>
+        </button>
+        <label class="pace"><span>Yürüme hızı</span>
+          <select id="pace"></select>
+        </label>
+      </div>
 
-    <div class="routes">
-      <div class="rhd"><span>Rotalar · karşılaştır</span><button class="addr" id="addRoute">+ Yeni</button></div>
+      <div class="hd"><h2>Rotalar</h2><button class="link" id="addRoute">Yeni rota</button></div>
       <div id="routeList"></div>
-    </div>
 
-    <div class="hint">
-      Haritaya tıkla → marker ekle. Marker'ı <b>sürükle</b>. <kbd>⌘/Ctrl+Z</kbd> geri al.
-      Rota satırına tıkla, harita odaklanır. GPX ile telefona/Strava'ya aktar.
+      <div id="legs">
+        <div class="hd"><h2>Bölümler</h2><button class="link" id="clearBtn" disabled>Noktaları temizle</button></div>
+        <div class="segs" id="segs"></div>
+        <p class="hint">Araya nokta eklemek için haritadaki mesafe etiketini sürükle. Silmek için noktanın üstüne tıkla.</p>
+      </div>
+
+      <p class="about">Mesafeler <span id="version">1.1.0</span></p>
+      <div class="out">
+        <button class="btn" id="shareBtn">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>Paylaş
+        </button>
+        <button class="btn" id="gpxBtn">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 11l4 4 4-4M4 20h16"/></svg>GPX indir
+        </button>
+      </div>
     </div>
-  </div>
+  </section>
 </div>
 
-<div id="toast"></div>
+<div id="tools">
+  <div class="group">
+    <button id="layerBtn" aria-expanded="false" aria-controls="layers" aria-label="Harita görünümü" title="Harita görünümü">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5"/></svg>
+    </button>
+    <button id="locBtn" aria-label="Konumuma git" title="Konumuma git">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4L4 11l7 2 2 7z"/></svg>
+    </button>
+  </div>
+  <div class="group zoom">
+    <button id="zoomIn" aria-label="Yakınlaştır"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="zoomOut" aria-label="Uzaklaştır"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+  </div>
+  <div class="layers" id="layers" role="group" aria-label="Harita görünümü" hidden></div>
+</div>
 
-<script src="assets/vendor/leaflet/leaflet.js?v=1.0.3"></script>
-<script src="assets/js/config.js?v=1.0.3"></script>
-<script src="assets/js/app.js?v=1.0.3"></script>
+<div id="map"></div>
+
+<div id="toast" role="status"><span></span><button hidden>Geri al</button></div>
+
+<script src="assets/vendor/leaflet/leaflet.js?v=1.1.0"></script>
+<script src="assets/js/config.js?v=1.1.0"></script>
+<script src="assets/js/app.js?v=1.1.0"></script>
 </body>
 </html>
